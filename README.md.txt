@@ -23,4 +23,5 @@
 *   **JSON**: Для сохранения и загрузки данных.
 *   **Git**: Система контроля версий.
 
+https://github.com/ruslangorstkin256-lang/generator.git
 
