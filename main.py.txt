@@ -1,0 +1,204 @@
+import tkinter as tk
+from tkinter import messagebox, ttk
+import random
+import json
+
+# --- 1. База данных цитат (предопределенные) ---
+INITIAL_QUOTES = [
+    {"text": "Величайшая слава не в том, чтобы никогда не ошибаться, а в том, чтобы уметь подняться каждый раз, когда падаешь.", "author": "Конфуций", "theme": "мудрость"},
+    {"text": "Единственный способ сделать выдающуюся работу — любить то, чем занимаешься.", "author": "Стив Джобс", "theme": "мотивация"},
+    {"text": "Будущее зависит от того, что ты делаешь сегодня.", "author": "Махатма Ганди", "theme": "будущее"},
+    {"text": "Жизнь — это то, что с тобой происходит, пока ты строишь планы.", "author": "Джон Леннон", "theme": "жизнь"},
+]
+
+# --- 2. Работа с файлом истории (JSON) ---
+HISTORY_FILE = 'quotes.json'
+
+def load_history():
+    """Загружает историю из файла JSON. Если файла нет, создает его с предопределенными цитатами."""
+    try:
+        with open(HISTORY_FILE, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+            # Проверяем структуру данных на случай, если файл был создан вручную и пуст
+            return data.get('history', [])
+    except (FileNotFoundError, json.JSONDecodeError):
+        # Если файла нет или он поврежден, создаем новый с начальными цитатами
+        save_history(INITIAL_QUOTES)
+        return INITIAL_QUOTES.copy()
+
+def save_history(history_list):
+    """Сохраняет список цитат в файл JSON."""
+    with open(HISTORY_FILE, 'w', encoding='utf-8') as f:
+        json.dump({"history": history_list}, f, ensure_ascii=False, indent=2)
+
+
+# --- 3. Класс основного приложения ---
+class QuoteApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Генератор случайных цитат")
+        self.root.geometry("600x500")
+        self.root.resizable(False, False)
+        
+        # Загружаем историю при запуске (объединяем предопределенные и пользовательские)
+        self.all_quotes = load_history()
+        
+        # Текущий список для отображения (может быть отфильтрованным)
+        self.current_quotes = self.all_quotes.copy()
+        
+        # --- Визуальные элементы ---
+        
+        # Поле для отображения цитаты
+        self.quote_display = tk.Label(
+            root,
+            text="Нажмите кнопку для генерации цитаты",
+            wraplength=500,
+            font=('Arial', 12),
+            justify='left',
+            pady=10,
+            borderwidth=2,
+            relief="groove"
+        )
+        self.quote_display.pack(pady=10)
+        
+        # Кнопка генерации
+        self.generate_btn = tk.Button(
+            root,
+            text="🔄 Сгенерировать цитату",
+            font=('Arial', 14),
+            command=self.generate_quote,
+            bg="#4CAF50",
+            fg="white"
+        )
+        self.generate_btn.pack(pady=5)
+        
+        # Фильтры (Frame для группировки)
+        filter_frame = tk.Frame(root)
+        filter_frame.pack(pady=10)
+        
+        tk.Label(filter_frame, text="Автор:").grid(row=0, column=0, padx=5)
+        self.author_entry = tk.Entry(filter_frame)
+        self.author_entry.grid(row=0, column=1, padx=5)
+        
+        tk.Label(filter_frame, text="Тема:").grid(row=0, column=2, padx=5)
+        self.theme_entry = tk.Entry(filter_frame)
+        self.theme_entry.grid(row=0, column=3, padx=5)
+        
+        self.filter_btn = tk.Button(
+            filter_frame,
+            text="🔎 Применить фильтр",
+            command=self.apply_filter
+        )
+        self.filter_btn.grid(row=0, column=4, padx=10)
+        
+        # Список истории (Listbox)
+        history_frame = tk.Frame(root)
+        history_frame.pack(pady=10, fill='both', expand=True)
+        
+        scrollbar = tk.Scrollbar(history_frame)
+        scrollbar.pack(side='right', fill='y')
+        
+        self.history_listbox = tk.Listbox(
+            history_frame,
+            yscrollcommand=scrollbar.set,
+            width=70,
+            height=12,
+            font=('Arial', 10),
+            selectmode='single'
+        )
+        self.history_listbox.pack(side='left', fill='both')
+        
+        scrollbar.config(command=self.history_listbox.yview)
+        
+        # Кнопка удаления из истории (опционально)
+        self.delete_btn = tk.Button(
+            root,
+            text="❌ Удалить выбранную",
+            command=self.delete_selected_quote,
+            state='disabled' # Изначально неактивна
+        )
+        self.delete_btn.pack(pady=5)
+        
+        # Привязка события выбора в списке к активации кнопки удаления
+        self.history_listbox.bind('<<ListboxSelect>>', lambda e: self.delete_btn.config(state='normal'))
+    
+    def generate_quote(self):
+        """Выбирает случайную цитату из текущего списка и отображает её."""
+        if not self.current_quotes:
+            messagebox.showinfo("Информация", "Список цитат пуст.")
+            return
+
+        quote = random.choice(self.current_quotes)
+        
+        # Форматируем текст для красивого отображения
+        quote_text = f'"{quote["text"]}"'
+        author_text = f"— {quote['author']}"
+        
+        self.quote_display.config(text=f"{quote_text}\n\n{author_text}")
+    
+    def apply_filter(self):
+        """Фильтрует список цитат по введенным данным."""
+        author_filter = self.author_entry.get().strip().lower()
+        theme_filter = self.theme_entry.get().strip().lower()
+        
+        filtered_quotes = []
+        
+        for quote in self.all_quotes:
+            match_author = (author_filter == "") or (author_filter in quote["author"].lower())
+            match_theme = (theme_filter == "") or (theme_filter in quote["theme"].lower())
+            
+            if match_author and match_theme:
+                filtered_quotes.append(quote)
+                
+        self.current_quotes = filtered_quotes
+        
+        if not filtered_quotes:
+             messagebox.showinfo("Результат", "По вашему запросу ничего не найдено.")
+             self.update_history_display([]) # Очистить список истории на экране
+             return
+            
+         messagebox.showinfo("Результат", f"Найдено {len(filtered_quotes)} цитат.")
+         self.update_history_display(filtered_quotes)
+    
+    def update_history_display(self, quotes_to_show=None):
+        """Обновляет виджет Listbox с историей."""
+        self.history_listbox.delete(0, 'end')
+        
+        if quotes_to_show is None:
+             quotes_to_show = self.all_quotes 
+            
+         for quote in quotes_to_show:
+             display_text = f'"{quote["text"]}" — {quote["author"]} ({quote["theme"]})'
+             self.history_listbox.insert('end', display_text)
+    
+    def delete_selected_quote(self):
+        """Удаляет выбранную цитату из истории и файла."""
+        try:
+             selected_index = self.history_listbox.curselection()[0]
+             selected_quote_text = self.history_listbox.get(selected_index)
+             
+             confirm = messagebox.askyesno("Подтверждение", f"Удалить цитату?\n{selected_quote_text}")
+             
+             if confirm:
+                 # Находим объект цитаты в списке all_quotes по тексту и автору (простой метод поиска)
+                 parts = selected_quote_text.split(" — ")
+                 quote_text_part = parts[0].strip('"')
+                 author_part = parts[1].split(" (")[0]
+                 
+                 for i, q in enumerate(self.all_quotes):
+                     if q['text'] == quote_text_part and q['author'] == author_part:
+                         del self.all_quotes[i]
+                         break
+                 
+                 save_history(self.all_quotes) # Сохраняем обновленный список в файл
+                 self.update_history_display()   # Обновляем экранный список
+                 messagebox.showinfo("Успех", "Цитата удалена.")
+                 self.delete_btn.config(state='disabled') # Деактивируем кнопку после удаления
+
+         except IndexError:
+             pass # Ничего не выбрано
+
+if __name__ == "__main__":
+    root_window = tk.Tk()
+    app_instance = QuoteApp(root_window)
+    root_window.mainloop()
